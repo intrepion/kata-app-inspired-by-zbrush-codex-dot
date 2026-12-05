@@ -106,6 +106,29 @@ async function app(opts={}){
  const p=v.project([0,0,0]);A.equal(v.hit(p[0],p[1]).object.id,'cube');
  v.render([sh],'unknown',false);A.equal(arcs,2);
  const wave=core.exportOBJ([sh,{...sh,name:'Second box',position:[3,0,0]}]);A.equal(wave.match(/^v /gm).length,16);A.match(wave,/o Second_box/);
+ const model=await geometry.start('src/model.js');
+ const doc=model.starter('sphere');
+ const noName={...doc,name:undefined};
+ A.equal(model.validate(noName).name,'Untitled sculpt');
+ A.equal(model.validate({...doc,name:'a'.repeat(81)}).name.length,80);
+ for(const invalidDoc of [{...doc,version:2},{...doc,color:'not-a-color'}, {...doc,vertices:doc.vertices.slice(1)}]){
+   A.throws(()=>model.validate(invalidDoc),/not a valid Claywell/);
+ }
+ for(const badVertex of [[0,0],['0',0,0],[Infinity,0,0]]){
+   const vertices=doc.vertices.slice();vertices[0]=badVertex;
+   A.throws(()=>model.validate({...doc,vertices}),/outside the supported range/);
+ }
+ const sample=[1,0,0];
+ const one=model.meshFor(structuredClone(doc)),mirrored=model.meshFor(structuredClone(doc));
+ const oneCount=model.sculpt(one,sample,'carve',.3,.8,false,model.adjacency(one));
+ const mirroredCount=model.sculpt(mirrored,sample,'carve',.3,.8,true,model.adjacency(mirrored));
+ A.ok(oneCount>0&&mirroredCount>oneCount,'mirror reaches both sides');
+ A.ok(mirrored.vertices.some((v,i)=>v[0]<-.8&&v[0]>doc.vertices[i][0]),'opposite side is carved inward');
+ const smooth=model.meshFor(model.starter('pebble'));
+ const before=smooth.vertices.map(v=>v.slice());
+ A.ok(model.sculpt(smooth,[1.25,0,0],'smooth',.35,.75,false,model.adjacency(smooth))>0);
+ A.ok(smooth.vertices.some((v,i)=>v.some((n,j)=>n!==before[i][j])),'smooth changes nearby geometry');
+ A.ok(smooth.vertices.every(v=>v.every(Number.isFinite)),'smooth produces finite vertices');
  geometry.capture();
 
  const raw=structuredClone(maps); for(const r of Object.values(raw)) A.ok([...Object.values(r.s),...Object.values(r.f),...Object.values(r.b).flat()].every(n=>n===0));
