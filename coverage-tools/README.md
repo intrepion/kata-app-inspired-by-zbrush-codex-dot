@@ -4,13 +4,12 @@ The reporter measures all authored application/runtime code: src/app.ts, src/mod
 
 Use Node 24.20.0: npm ci --prefix coverage-tools --ignore-scripts --no-audit --no-fund; npm run --prefix coverage-tools coverage. Existing Verify and deploy Claywell remains unchanged and independently runs the shipped model suite. The new workflow reports coverage without a threshold; it does not deploy.
 
-The expanded suite measures 106/106 lines and 233/236 branches (98.73%).
+The expanded suite measures 106/106 lines and 234/236 branches (99.15%).
 It covers keyboard stamping and misses, orbit versus carve gestures, history
 at both limits, startup and model defaults, and explicit/default/environment
 preview settings. An optional raw coverage map can be saved by passing an
 output filename to the reporter.
 
-The three unhit alternatives stay in the denominator: the sculpt helper's
-second no-hit check after its callers already check for a hit, a short-circuit
-alternative in the keyboard stamping condition, and the preview's second
-root containment check after path filtering.
+The two unhit alternatives stay in the denominator: the sculpt helper's
+second no-hit check after its callers already check for a hit, and the
+preview's second root containment check after path filtering.
