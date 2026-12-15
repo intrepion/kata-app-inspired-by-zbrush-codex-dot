@@ -141,6 +141,7 @@ async function app(opts={}){
  A.equal(v.hit(0,0),null);
  const p=v.project([0,0,0]);A.equal(v.hit(p[0],p[1]).object.id,'cube');
  v.render([sh]);A.equal(arcs,2);
+ v.render([{...sh,hidden:true}],'cube',false);A.equal(arcs,2);
  const wave=core.exportOBJ([sh,{...sh,name:'Second box',position:[3,0,0]}]);A.equal(wave.match(/^v /gm).length,16);A.match(wave,/o Second_box/);
  const model=await geometry.start('src/model.js');
  const doc=model.starter('sphere');
