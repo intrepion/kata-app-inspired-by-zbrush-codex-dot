@@ -77,12 +77,48 @@ async function app(opts={}){
  x.press('b');view.onpointerleave();view.onpointermove(ev(400,325));view.onpointerdown(ev(400,325));view.onpointermove(ev(408,330));x.blur();A.notDeepEqual(x.snap().vertices,sculptBase.vertices);
  x.capture();
  const t=await app({testing:true,saved:JSON.stringify({...pebble,name:'Should not load'})});A.doesNotMatch(t.el('project-name').textContent,/Should not load/);t.capture();
- const y=await app({saved:JSON.stringify(pebble)});A.equal(y.el('project-name').textContent,pebble.name);y.capture();
- const start=await makeRealm({process:{argv:['node','server.mjs','--port','0','--host','127.0.0.1'],env:{}},modules:{'node:http':{createServer(handler){return {handler,listen(port,host,done){A.equal(port,0);A.equal(host,'127.0.0.1');done();},address(){return {port:12345};}};}}}});
- const server=(await start.start('server.mjs')).server;
- function get(url,method='GET'){return new Promise(resolve=>{let code,headers;server.handler({url,method},{writeHead(x,h){code=x;headers=h;},end(body){resolve({code,headers,body});}});});}
- for(const [url,code] of [['/',200],['/styles.css',200],['/favicon.svg',200],['/missing',404],['/src',404]])A.equal((await get(url)).code,code);
- A.equal((await get('/','HEAD')).body,undefined);A.equal((await get('/','POST')).code,405);start.capture();
+ const y=await app({saved:JSON.stringify(pebble)});A.equal(y.el('project-name').textContent,pebble.name);
+ const nextView=y.el('viewport');
+ const original=y.snap();
+ y.el('undo').click();y.el('redo').click();
+ A.deepEqual(y.snap(),original);
+ A.equal(y.press('ArrowDown'),false);y.press('b');A.equal(y.press('o',{ctrlKey:true}),false);
+ A.equal(y.el('mode-label').textContent,'SCULPT MODE');
+ y.release('KeyO');
+ nextView.onpointerdown(ev(400,325,1));nextView.onpointerup();
+ A.deepEqual(y.snap(),original);
+ nextView.onpointerdown(ev(400,325,2));nextView.onpointermove(ev(416,340,2));nextView.onpointerup();
+ A.deepEqual(y.snap(),original);
+ nextView.onpointerdown(ev(0,0));
+ nextView.onpointerleave();
+ nextView.onpointermove(ev(8,8));
+ A.deepEqual(y.snap(),original);
+ nextView.onpointermove({...ev(400,325),altKey:true});
+ nextView.onpointerup();
+ A.notDeepEqual(y.snap().vertices,original.vertices);
+ y.el('undo').click();A.deepEqual(y.snap().vertices,original.vertices);
+ nextView.focus();nextView.onpointerleave();
+ y.press('o');A.equal(y.press('Enter'),false);A.deepEqual(y.snap().vertices,original.vertices);
+ y.press('b');A.equal(y.press('Enter'),true);
+ A.notDeepEqual(y.snap().vertices,original.vertices);
+ const entered=y.snap();
+ nextView.onpointermove(ev(0,0));y.press('Enter');A.deepEqual(y.snap(),entered);
+ y.capture();
+
+ async function preview(args,env,expected){
+  const start=await makeRealm({process:{argv:['node','server.mjs',...args],env},modules:{'node:http':{
+   createServer(handler){return {handler,listen(port,host,done){A.deepEqual([port,host],expected);done();},address(){return {port:12345};}};}
+  }}});
+  const server=(await start.start('server.mjs')).server;
+  const get=(url,method='GET')=>new Promise(resolve=>{let code,headers;server.handler({url,method},{writeHead(x,h){code=x;headers=h;},end(body){resolve({code,headers,body});}});});
+  for(const [url,code] of [['/',200],['/styles.css',200],['/favicon.svg',200],['/missing',404],['/src',404],['/.gitignore',404]])A.equal((await get(url)).code,code);
+  A.equal((await get('/','HEAD')).body,undefined);A.equal((await get('/','POST')).code,405);
+  const license=await get('/LICENSE');A.equal(license.code,200);A.equal(license.headers['Content-Type'],'application/octet-stream');A.match(license.body.toString(),/MIT License/);
+  start.capture();
+ }
+ await preview(['--port','0','--host','127.0.0.1'],{},[0,'127.0.0.1']);
+ await preview([],{},[4312,'127.0.0.1']);
+ await preview([],{PORT:'0',HOST:'127.0.0.1'},[0,'127.0.0.1']);
  const geometry=await makeRealm({devicePixelRatio:0,ResizeObserver:class{constructor(cb){this.cb=cb;}observe(){this.cb();}}});
  const core=await geometry.start('src/core.js');
  for(const [shape,v,f] of [['cube',8,12],['sphere',362,720],['cylinder',50,96],['cone',50,96],['torus',288,576]]){
@@ -104,10 +140,11 @@ async function app(opts={}){
  v.render([{...sh,id:'hidden',hidden:true},sh],'cube',true);A.equal(v.hits.length,12);A.ok(strokes>40);A.equal(arcs,2);A.ok(draws>=13);
  A.equal(v.hit(0,0),null);
  const p=v.project([0,0,0]);A.equal(v.hit(p[0],p[1]).object.id,'cube');
- v.render([sh],'unknown',false);A.equal(arcs,2);
+ v.render([sh]);A.equal(arcs,2);
  const wave=core.exportOBJ([sh,{...sh,name:'Second box',position:[3,0,0]}]);A.equal(wave.match(/^v /gm).length,16);A.match(wave,/o Second_box/);
  const model=await geometry.start('src/model.js');
  const doc=model.starter('sphere');
+ A.deepEqual(model.baseMesh(),model.baseMesh('seed'));
  const noName={...doc,name:undefined};
  A.equal(model.validate(noName).name,'Untitled sculpt');
  A.equal(model.validate({...doc,name:'a'.repeat(81)}).name.length,80);
@@ -139,5 +176,6 @@ async function app(opts={}){
  }
  const totals={lines:{covered:0,total:0},branches:{covered:0,total:0}},files={};
  for(const [n,r] of Object.entries(raw)){const sum=createFileCoverage(r).toSummary().data;files[n]={lines:sum.lines,branches:sum.branches};for(const k of Object.keys(totals))for(const a of ['covered','total'])totals[k][a]+=sum[k][a];}
+ if(process.argv[2])fs.writeFileSync(path.resolve(process.argv[2]),JSON.stringify(raw));
  console.log(JSON.stringify({checkout:require('node:child_process').execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),files,totals},null,2));
 })().catch(e=>{console.error(e);process.exitCode=1});
